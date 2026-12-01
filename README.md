@@ -17,8 +17,8 @@ A two-round, multi-agent code review pipeline for [Claude Code](https://docs.ant
 
 | Agent | Role |
 |-------|------|
-| `branch-context-analyst-v2` | Pre-review: extracts intent, decisions, and trade-offs from conversation history + git data |
-| `post-fix-verifier-v2` | Post-fix: runs tests, validates branch intent survived the fixes, flags coverage gaps |
+| `branch-context-analyst-v2` | Pre-review: the method and output format the session follows to write the Branch Context Brief (intent, decisions, trade-offs) from the conversation + git data |
+| `post-fix-verifier-v2` | Post-fix: runs the branch's own tests, labels each failure pre-existing or new, validates branch intent survived the fixes, flags coverage gaps |
 
 **Review panel (6 agents, v1 + v2 variants):**
 
@@ -50,13 +50,17 @@ A two-round, multi-agent code review pipeline for [Claude Code](https://docs.ant
 
 The pipeline runs in 7 steps:
 
-1. **Context gathering** — `branch-context-analyst-v2` reads conversation history, branch name, and commit log to produce a Branch Context Brief
-2. **Diff collection** — `git diff main...HEAD`
-3. **Round 1** — All 6 review agents launch in parallel, each receiving the context brief + diff
-4. **Round 2** — All 6 agents relaunch with everyone's Round 1 findings, reacting from their own lens (agree, disagree, escalate, dismiss)
-5. **Consolidation** — Findings grouped into: Consensus, Escalated, Single-Agent, Contradictions, Dismissed
-6. **Report** — Presented to user, who chooses what to fix
-7. **Verification** — After fixes, `post-fix-verifier-v2` runs tests and validates the branch still achieves its original intent
+1. **Context gathering** — the session itself writes a Branch Context Brief, following `branch-context-analyst-v2`. It is not delegated: a subagent starts without the conversation, and the conversation is where the intent, abandoned approaches and known concerns live.
+2. **Diff collection** — `git fetch origin main`, then `git diff FETCH_HEAD...HEAD`, so the review compares against today's main, never a stale local `main`
+3. **Round 1** — All 6 reviewers launch in parallel, read-only, each reading its own persona file plus the brief and the diff (passed as file paths). Each verifies a finding against the code before reporting it, and leaves decisions recorded in the brief alone unless it can show a concrete defect.
+4. **Round 2** — The same 6 agents are continued with everyone's combined Round 1 findings (not relaunched from scratch), reacting from their own lens: agree, disagree, escalate, dismiss
+5. **Consolidation** — Findings grouped into: Consensus, Escalated, Single-Agent, Contradictions, Dismissed, each keeping its `file:line` and how many agents raised or confirmed it
+6. **Report** — Presented to the user, who chooses what to fix. Only files in the branch's diff are changed, and findings in sensitive code (payments, pricing, auth, or anything your project marks for human sign-off) are listed for a person to decide, never fixed automatically.
+7. **Verification** — After fixes, `post-fix-verifier-v2` runs the branch's own tests, names each failure pre-existing or new, and checks the branch still achieves its original intent. The full suite runs only when you ask for it.
+
+### How the agents are launched
+
+The personas are prompt files in `.claude/`, not registered agent types. The command starts a general-purpose agent for each one and has it read its own persona file first. The model comes from your own standing rule for review agents if you have one, otherwise from the persona's `model:` frontmatter. If a persona file is missing, the run stops and says which one, instead of silently reviewing with five.
 
 ## Installation
 
@@ -84,6 +88,7 @@ Or say "run the usuals" in conversation after doing some work on a branch.
 - **v1 agents** are more verbose with detailed methodology sections
 - Add project-specific notes to any agent by editing the relevant `.md` file
 - The `post-fix-verifier-v2` safety rules should be reviewed for your project's test DB naming convention
+- If your main branch carries known test failures, list them in `tests/known-failures.txt` (or similar) so the verifier reports them as pre-existing instead of failing the run
 
 ## Requirements
 

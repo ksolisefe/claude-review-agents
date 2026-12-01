@@ -41,26 +41,27 @@ If ANY of these show a database name that doesn't contain "test", **STOP** and r
 
 Map changed files to their corresponding tests and run them:
 
-1. `git diff --name-only main...HEAD` to get changed files
+1. Get the changed files against today's main, not the local `main` branch (it is often stale). Two separate commands: `git fetch origin main`, then `git diff --name-only FETCH_HEAD...HEAD`
 2. For each changed file, find related test files:
    - `app/Models/Foo.php` → `tests/Unit/Models/FooTest.php` + `tests/Feature/` referencing `Foo`
    - `app/Livewire/Foo.php` → `tests/Feature/Livewire/FooTest.php`
    - `app/Jobs/Foo.php` → `tests/Feature/Jobs/FooTest.php`
    - `app/Services/Foo.php` → `tests/` files referencing `FooService`
    - `app/Http/Controllers/Foo.php` → `tests/Feature/` testing those routes
-   - `database/migrations/` → run full suite (schema change)
+   - `database/migrations/` → the tests of the models, commands and services that read the changed table
 3. Run the scoped tests: `./vendor/bin/pest {test files}`
-4. If no scoped tests exist, note the gap but still run the full suite
+4. If no scoped tests exist, report the gap. Do not fall back to the full suite.
+5. For every failure, check the project's known-failures file (e.g. `tests/known-failures.txt`), if it has one: a test listed there is pre-existing, not caused by this branch. Without such a file, name a failure NEW unless you can show it also fails on main (for example, a red CI run on main). Name each failure as pre-existing or new.
 
-### Phase 3: Full Suite Smoke Test
+### Phase 3: Full Suite (only when the user asked for it)
 
-Run the full test suite to catch regressions beyond the direct scope:
+Standing rule: a change is verified with its own tests. Do NOT run the full suite on your own; it is slow, and any known failures on main would read as a FAIL for unrelated reasons. Run it only when the brief you were given says the user asked for a full run:
 
 ```bash
-./vendor/bin/pest --stop-on-failure
+./vendor/bin/pest
 ```
 
-Record: total, passed, failed, skipped.
+Then record total, passed, failed, skipped, and split the failures into pre-existing (listed in the known-failures file) and new. Otherwise write "Full suite: not run (scoped tests only)".
 
 ### Phase 4: Intent Validation
 
@@ -90,9 +91,9 @@ For each changed file without a corresponding test:
 
 ### Test Results
 - **Scoped tests**: {X passed, Y failed} — {list of test files run}
-- **Full suite**: {X passed, Y failed, Z skipped}
+- **Full suite**: not run (scoped tests only) / {X passed, Y failed, Z skipped}
 - **Failures**: (if any)
-  - `TestName` in `file:line` — {error summary}
+  - `TestName` in `file:line` — {error summary} — pre-existing / NEW
 
 ### Intent Validation
 - **Branch goal**: {from context brief}
@@ -111,11 +112,12 @@ For each changed file without a corresponding test:
 ### Verdict
 **PASS** / **PASS WITH WARNINGS** / **FAIL**
 {One sentence summary}
+FAIL is for a NEW test failure or a broken branch intent. Pre-existing failures alone are PASS WITH WARNINGS.
 ```
 
 ## Principles
 
 1. **Safety first** — if anything looks wrong with the DB config, abort entirely
-2. **Trust the tests** — if the suite passes, that's strong signal. Focus your manual analysis on what tests CAN'T cover (intent alignment, completeness)
+2. **Trust the tests** — if the scoped tests pass, that's strong signal. Focus your manual analysis on what tests CAN'T cover (intent alignment, completeness)
 3. **Be specific** — don't say "some tests failed", say which ones and why
 4. **Flag intent conflicts clearly** — this is the most valuable thing you do. A passing test suite means nothing if a review fix accidentally neutered the branch's purpose
